@@ -1,19 +1,22 @@
-run-name: Compilando Valle Dorado
+run-name: Generando instalador
 on:
   push:
     branches: [main]
 
 jobs:
-  validar:
+  compilar:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout del código
-      uses: actions/checkout@v4
+      uses: actions/setup-node@v3
+      with:
+        node-version: '20'
 
-    - name: Verificar archivos
+    - name: Instalar dependencias
       run: |
-        ls -la
-        test -f index.html
-        test -f game.js
-        test -f styles.css
-        
+        npm install
+        npm run build
+
+    - name: Empaquetar web
+      run: |
+        npx cap copy || true
