@@ -1,0 +1,19 @@
+run-name: Compilando Valle Dorado
+on:
+  push:
+    branches: [main]
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout del código
+      uses: actions/checkout@v4
+
+    - name: Verificar archivos
+      run: |
+        ls -la
+        test -f index.html
+        test -f game.js
+        test -f styles.css
+        
