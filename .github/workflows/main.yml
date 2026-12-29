@@ -1,5 +1,6 @@
 
-run-name: Generando instalador
+
+name: Generar instalador
 on:
   push:
     branches: [main]
@@ -11,16 +12,13 @@ jobs:
       - name: Checkout del código
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
+      - name: Preparar entorno
+        run: |
+          mkdir -p build
+          cp -r *.html *.css *.js build/ 2>/dev/null || true
+
+      - name: Subir artefacto web
+        uses: actions/upload-artifact@v4
         with:
-          node-version: '20'
-
-      - name: Instalar dependencias
-        run: |
-          npm install
-          npm run build
-
-      - name: Empaquetar web
-        run: |
-          npx cap copy || true
+          name: juego-compilado
+          path: build/
