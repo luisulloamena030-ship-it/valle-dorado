@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valle Dorado — RPG de Granja Pixel Art</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%233f2818'/%3E%3Ccircle cx='8' cy='9' r='4' fill='%23f5c542'/%3E%3Crect x='7' y='3' width='2' height='3' fill='%236dbb55'/%3E%3C/svg%3E" />
+  <meta name="description" content="Mini RPG de granja 2D top-down en pixel art con cultivos, caja de envíos, ciclo de día y pueblo con NPCs." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <main class="app-shell">
+    <header class="hud-bar" aria-label="Estado de la granja">
+      <div class="brand-group">
+        <h1 class="brand-title">Valle Dorado</h1>
+        <span id="hud-zone" class="zone-badge">La Granja</span>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-chip stat-chip--time" aria-label="Día y hora">
+          <span id="hud-day">Día 1</span>
+          <span id="hud-time">06:00</span>
+        </div>
+        <div class="stat-chip" aria-label="Oro disponible">
+          <img id="hud-coin-icon" alt="" />
+          <span id="hud-gold">50 g</span>
+        </div>
+        <div class="stat-chip water-meter" aria-label="Agua en la regadera">
+          <span aria-hidden="true">💧</span>
+          <div class="water-track" role="presentation">
+            <div id="hud-water-fill" class="water-fill"></div>
+          </div>
+          <span id="hud-water-text">12/12</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-bag" type="button" class="btn btn--hud">Mochila (<span id="bag-count">0</span>)</button>
+        <button id="btn-sleep-quick" type="button" class="btn btn--gold">Dormir</button>
+        <button id="btn-pause" type="button" class="btn btn--hud" aria-pressed="false">Pausa</button>
+        <button id="btn-mute" type="button" class="btn btn--hud" aria-pressed="false">Audio: On</button>
+        <button id="btn-help" type="button" class="btn btn--hud">Ayuda</button>
+      </div>
+    </header>
+
+    <section class="stage-frame" aria-label="Escenario del juego">
+      <canvas id="game-canvas" width="384" height="256" aria-label="Mapa pixel art de Valle Dorado. Usa WASD o flechas para moverte y E o Espacio para interactuar."></canvas>
+      <div id="toast-stack" class="toast-stack" aria-hidden="true"></div>
+      <div id="context-prompt" class="context-prompt" hidden></div>
+      <div id="screen-fade" class="screen-fade" aria-hidden="true"></div>
+    </section>
+
+    <div class="bottom-dock">
+      <nav aria-label="Barra de herramientas">
+        <div id="hotbar" class="hotbar"></div>
+      </nav>
+      <p class="controls-hint">
+        <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> mover · <kbd>1–6</kbd> herramienta · <kbd>E</kbd>/<kbd>Espacio</kbd> o clic actuar · <kbd>I</kbd> mochila
+      </p>
+    </div>
+
+    <div class="touch-controls" aria-label="Controles táctiles">
+      <div class="dpad">
+        <button type="button" class="up" data-dir="up" aria-label="Mover arriba">▲</button>
+        <button type="button" class="left" data-dir="left" aria-label="Mover izquierda">◀</button>
+        <button type="button" class="right" data-dir="right" aria-label="Mover derecha">▶</button>
+        <button type="button" class="down" data-dir="down" aria-label="Mover abajo">▼</button>
+      </div>
+      <button id="touch-action" type="button" class="touch-action-btn">Actuar (E)</button>
+    </div>
+  </main>
+
+  <!-- Native <dialog>: NPC / Signpost Dialogue -->
+  <dialog id="dlg-dialogue" closedby="any" aria-labelledby="dlg-dialogue-name">
+    <div class="dlg-head">
+      <div>
+        <h1 id="dlg-dialogue-name">Doña Clara</h1>
+        <span id="dlg-dialogue-role" class="dlg-subtitle">Alcaldesa del Pueblo</span>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <p id="dlg-dialogue-text" class="dialogue-text"></p>
+    </div>
+    <form method="dialog" class="dlg-foot">
+      <button id="dlg-dialogue-extra" type="button" class="btn btn--primary" hidden>Abrir tienda</button>
+      <button value="close" class="btn btn--gold" autofocus>Entendido</button>
+    </form>
+  </dialog>
+
+  <!-- Native <dialog>: Shipping Box -->
+  <dialog id="dlg-shipping" closedby="any" aria-labelledby="dlg-shipping-title">
+    <div class="dlg-head">
+      <div>
+        <h1 id="dlg-shipping-title">Caja de Envíos</h1>
+        <span class="dlg-subtitle">Se liquida automáticamente en oro al dormir</span>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <div>
+        <p class="trade-section-label">Tu cosecha disponible</p>
+        <div id="ship-inv-list" class="trade-list"></div>
+      </div>
+      <div>
+        <p class="trade-section-label">Dentro de la caja (pendiente)</p>
+        <div id="ship-box-list" class="trade-list"></div>
+      </div>
+      <div class="total-bar">
+        <span>Pago al amanecer</span>
+        <span id="ship-total-preview">0 g</span>
+      </div>
+    </div>
+    <form method="dialog" class="dlg-foot">
+      <button id="btn-ship-all" type="button" class="btn btn--primary">Depositar todo</button>
+      <button value="close" class="btn btn--ghost" autofocus>Cerrar</button>
+    </form>
+  </dialog>
+
+  <!-- Native <dialog>: Seed Shop (Mateo) -->
+  <dialog id="dlg-shop" closedby="any" aria-labelledby="dlg-shop-title">
+    <div class="dlg-head">
+      <div>
+        <h1 id="dlg-shop-title">Puesto de Semillas de Mateo</h1>
+        <span class="dlg-subtitle">El Pueblo · Oro disponible: <strong id="shop-gold">50 g</strong></span>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <div id="shop-list" class="trade-list"></div>
+    </div>
+    <form method="dialog" class="dlg-foot">
+      <button value="close" class="btn btn--gold" autofocus>Listo</button>
+    </form>
+  </dialog>
+
+  <!-- Native <dialog>: Sleep Confirmation -->
+  <dialog id="dlg-sleep" closedby="any" aria-labelledby="dlg-sleep-title">
+    <div class="dlg-head">
+      <div>
+        <h1 id="dlg-sleep-title">¿Ir a dormir hasta mañana?</h1>
+        <span class="dlg-subtitle">Avanzarás al siguiente día a las 06:00</span>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <p id="sleep-pending-gold" class="dialogue-text"></p>
+      <p id="sleep-watered-note" class="muted"></p>
+    </div>
+    <form method="dialog" class="dlg-foot">
+      <button value="cancel" class="btn btn--ghost" autofocus>Seguir jugando</button>
+      <button id="btn-confirm-sleep" type="button" class="btn btn--gold">Dormir y liquidar</button>
+    </form>
+  </dialog>
+
+  <!-- Native <dialog>: End-of-Day Summary -->
+  <dialog id="dlg-summary" closedby="any" aria-labelledby="summary-title">
+    <div class="dlg-head">
+      <div>
+        <h1 id="summary-title">Resumen del Día</h1>
+        <span id="summary-next-day" class="dlg-subtitle">Amanece el nuevo día</span>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <div id="summary-list" class="trade-list"></div>
+      <div class="total-bar">
+        <span>Ganancias de la noche</span>
+        <span id="summary-total">+0 g</span>
+      </div>
+      <p id="summary-growth" class="muted"></p>
+    </div>
+    <form method="dialog" class="dlg-foot">
+      <button value="ok" class="btn btn--primary" autofocus>Comenzar nuevo día</button>
+    </form>
+  </dialog>
+
+  <!-- Native <dialog>: Inventory Bag -->
+  <dialog id="dlg-bag" closedby="any" aria-labelledby="dlg-bag-title">
+    <div class="dlg-head">
+      <div>
+        <h1 id="dlg-bag-title">Mochila</h1>
+        <span class="dlg-subtitle">Tus cultivos cosechados y semillas</span>
+      </div>
+    </div>
+    <div class="dlg-body" id="bag-contents"></div>
+    <form method="dialog" class="dlg-foot">
+      <button value="close" class="btn btn--gold" autofocus>Cerrar</button>
+    </form>
+  </dialog>
+
+  <!-- Native <dialog>: Help & Controls -->
+  <dialog id="dlg-help" closedby="any" aria-labelledby="dlg-help-title">
+    <div class="dlg-head">
+      <div>
+        <h1 id="dlg-help-title">Guía rápida de Valle Dorado</h1>
+        <span class="dlg-subtitle">Tu progreso se guarda automáticamente</span>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <ul class="help-list">
+        <li><strong>Moverte:</strong> <kbd>WASD</kbd> o flechas (cruza el camino del este para visitar <strong>El Pueblo</strong>).</li>
+        <li><strong>Huerto:</strong> Selecciona <strong>Azada [1]</strong> para arar, <strong>Semillas [3–5]</strong> para plantar y <strong>Regadera [2]</strong> para regar. Recarga agua en el pozo o el estanque.</li>
+        <li><strong>Cosechar:</strong> Pulsa <kbd>E</kbd>, <kbd>Espacio</kbd> o haz clic sobre un cultivo con destellos dorados.</li>
+        <li><strong>Caja de Envíos:</strong> Está junto a tu casa. Deposita tus cosechas y duerme para recibir el oro al amanecer.</li>
+        <li><strong>Pueblo y NPCs:</strong> Habla con <strong>Doña Clara</strong> en la plaza y compra más semillas con <strong>Mateo</strong>.</li>
+      </ul>
+    </div>
+    <form method="dialog" class="dlg-foot">
+      <button id="btn-reset-game" type="button" class="btn btn--danger">Nueva partida</button>
+      <button value="close" class="btn btn--primary" autofocus>Volver al juego</button>
+    </form>
+  </dialog>
+
+  <script src="src/sprites.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/maps.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>
